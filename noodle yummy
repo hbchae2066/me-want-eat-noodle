@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>케이크 10초 타이머 챌린지</title>
+    <!-- Tailwind CSS 로드 --><script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        /* Inter 폰트 사용 설정 */
+        body { font-family: 'Inter', sans-serif; background-color: #f7fafc; }
+
+        /* 사용자 지정 색상 및 그림자 */
+        .cake-bg {
+            background-color: #ffb6c1; /* 연한 분홍색 (케이크 느낌) */
+            background-image: linear-gradient(135deg, #ffc7d0 0%, #ff8e9e 100%);
+        }
+        .main-card {
+            box-shadow: 0 20px 25px -5px rgba(255, 142, 158, 0.3), 0 10px 10px -5px rgba(255, 142, 158, 0.1);
+            position: relative; /* z-index 적용을 위해 relative 설정 */
+            z-index: 10; /* 방해 요소 위에 표시되도록 설정 */
+        }
+        .button-start {
+            background-color: #4CAF50;
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+        .button-start:hover {
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            transform: translateY(-2px);
+        }
+        .button-stop {
+            background-color: #FF5733;
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+        .button-stop:hover {
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            transform: translateY(-2px);
+        }
+        /* 타이머 텍스트 스타일 */
+        #live-timer, #result-display { 
+            font-size: 3rem;
+            font-weight: 700;
+            color: #333;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.1);
+            opacity: 1; /* 초기에는 완전 불투명 */
+            transition: opacity 5s linear; /* 시작부터 5초에 걸쳐 완전히 사라짐 */
+            font-family: monospace; /* 고정 폭 폰트 적용 */
+            /* 중앙 정렬을 위해 absolute 설정 */
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 100%; /* 부모에 맞게 너비 설정 */
+        }
+        #live-timer.fade-out {
+            opacity: 0; /* 불투명도를 0으로 만들어 서서히 사라지게 함 */
+        }
+        #timer-mask {
+            font-size: 2rem;
+            letter-spacing: 0.5rem;
+            color: #ccc;
+            /* 중앙 정렬을 위해 absolute 설정 */
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 100%;
+            text-align: center;
+        }
+        
+        /* --- 방해요소 관련 스타일: 강도 증가 --- */
+        
+        /* 방해요소 애니메이션 정의 (불투명도 및 움직임 강도 증가) */
+        @keyframes chaoticMove {
+            0% { transform: translate(0, 0) rotate(0deg); opacity: 0.8; }
+            25% { transform: translate(160vw, 40vh) rotate(120deg); opacity: 0.9; }
+            50% { transform: translate(40vw, -60vh) rotate(240deg); opacity: 0.7; }
+            75% { transform: translate(-60vw, 90vh) rotate(360deg); opacity: 0.9; }
+            100% { transform: translate(0, 0) rotate(480deg); opacity: 0.8; }
+        }
+        
+        /* 개별 방해요소 스타일 */
+        .distraction {
+            position: absolute;
+            animation-name: chaoticMove;
+            animation-iteration-count: infinite;
+            pointer-events: none; /* 클릭을 통과시켜 버튼 조작 가능하게 함 */
+        }
+
+        /* --- 점프 스케어 오버레이 스타일 (추가) --- */
+        #jumpscare-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 100; /* 최고 z-index로 모든 것을 덮음 */
+            background-color: black;
+            display: none; /* 초기 숨김 */
+            opacity: 0;
+            transition: opacity 0.05s linear; /* 매우 빠른 페이드 효과 */
+            
+            /* 내용 중앙 정렬 */
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 10rem;
+            color: red;
+            font-family: 'Inter', sans-serif;
+            text-shadow: 0 0 20px red;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+    
+    <!-- 방해요소 오버레이 (배경으로 깔림, z-index: 0) -->
+    <div id="distraction-overlay" class="fixed inset-0 pointer-events-none z-0"></div>
+    
+    <!-- 방해요소 오버레이 (카드 앞에 겹침, z-index: 20) -->
+    <div id="foreground-distraction-overlay" class="fixed inset-0 pointer-events-none z-20"></div>
+
+    <!-- 점프 스케어 오버레이 (최고 z-index: 100) --><div id="jumpscare-overlay">
+        😱
+    </div>
+
+    <div id="game-container" class="w-full max-w-md p-6 bg-white main-card rounded-xl">
+        <h1 class="text-3xl font-bold text-center mb-6 text-gray-800">🎂 케이크 10초 타이머 챌린지</h1>
+        <p class="text-center mb-6 text-gray-600">정확히 <span class="font-bold text-pink-500">10.00초</span>라고 느껴질 때 '멈춤' 버튼을 눌러보세요!</p>
+
+        <!-- 타이머 표시 영역: relative와 h-28로 위치/높이 고정 --><div class="text-center mb-8 p-6 cake-bg rounded-lg relative h-28">
+            <div id="live-timer" class="absolute hidden">0.000s</div> <!-- 게임 중 실시간 타이머 --><div id="result-display" class="absolute hidden">0.000s</div> <!-- 게임 종료 후 결과 타이머 -->
+            <div id="timer-mask" class="absolute">시작 대기 중...</div> <!-- 타이머 숨겨질 때 마스크 (초기 상태 표시용) -->
+        </div>
+
+        <!-- 버튼 영역 --><div class="space-y-4">
+            <button id="start-button" class="w-full py-3 text-white button-start font-bold rounded-lg shadow-md">
+                타이머 시작
+            </button>
+            <button id="stop-button" class="w-full py-3 text-white button-stop font-bold rounded-lg shadow-md" disabled>
+                멈춤!
+            </button>
+        </div>
+
+        <!-- 결과 피드백 영역 (케이크 결과가 여기에 표시됨) --><div id="feedback-area" class="mt-8 text-center min-h-[5rem]">
+            <!-- 여기에 결과 메시지와 케이크가 표시됩니다. --></div>
+
+        <!-- 최고 기록 영역 --><div class="mt-8 pt-4 border-t border-gray-200">
+            <h2 class="text-xl font-semibold text-gray-700 mb-3">🏆 최고 기록</h2>
+            <p id="best-score" class="text-2xl font-mono text-green-600">--</p>
+            <p class="text-sm text-gray-500 mt-2">이전 기록: <span id="last-score">--</span></p>
+        </div>
+
+    </div>
+
+    <script type="module">
+        // 변수 선언
+        let startTime;
+        let liveTimerUpdateInterval; // 실시간 타이머 업데이트를 위한 새 인터벌
+        let distractionInterval; // 방해요소 생성을 위한 새 인터벌
+        let gameState = 'ready'; // 'ready', 'running', 'stopped'
+
+        const targetTime = 10000; // 목표 시간: 10초 (밀리초)
+        const fadeOutDuration = 5000; // 페이드 아웃 애니메이션 시간: 5초 (CSS와 일치)
+        const MAX_DISTRACTIONS = 60; 
+        
+        const startButton = document.getElementById('start-button');
+        const stopButton = document.getElementById('stop-button');
+        const liveTimer = document.getElementById('live-timer');
+        const resultDisplay = document.getElementById('result-display');
+        const timerMask = document.getElementById('timer-mask');
+        const feedbackArea = document.getElementById('feedback-area');
+        const bestScoreDisplay = document.getElementById('best-score');
+        const lastScoreDisplay = document.getElementById('last-score');
+        const distractionOverlay = document.getElementById('distraction-overlay'); // 배경 방해 요소 오버레이
+        const foregroundDistractionOverlay = document.getElementById('foreground-distraction-overlay'); // 전경 방해 요소 오버레이
+        const jumpscareOverlay = document.getElementById('jumpscare-overlay'); // 점프 스케어 오버레이 (추가)
+
+        // Firestore 및 Firebase 관련 변수는 Canvas 환경에서 제공됩니다.
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let db = null;
+        let auth = null;
+        let userId = null;
+
+        // Firebase 모듈 로드
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        // --- Firebase 초기화 및 인증 ---
+        if (firebaseConfig) {
+            const app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            auth = getAuth(app);
+            
+            // 인증 상태 변화 리스너
+            onAuthStateChanged(auth, async (user) => {
+                if (user) {
+                    userId = user.uid;
+                    console.log("Firebase Auth Successful. User ID:", userId);
+                    loadBestScore();
+                } else {
+                    // 사용자 토큰이 없으면 익명 로그인 시도
+                    try {
+                        if (initialAuthToken) {
+                            await signInWithCustomToken(auth, initialAuthToken);
+                        } else {
+                            await signInAnonymously(auth);
+                        }
+                    } catch (error) {
+                        console.error("Firebase Sign-In failed:", error);
+                        // 인증 실패 시 임시 ID 사용 ( Firestore 보안 규칙에 따라 실패할 수 있음)
+                        userId = 'guest-' + crypto.randomUUID();
+                    }
+                }
+            });
+        } else {
+            console.error("Firebase config is missing.");
+            userId = 'guest-' + crypto.randomUUID(); // 임시 ID
+        }
+
+        // --- Firestore 데이터 로드 및 저장 함수 ---
+
+        const getBestScoreRef = (uid) => doc(db, 'artifacts', appId, 'users', uid, 'gameData', 'cakeChallenge');
+
+        function loadBestScore() {
+            if (!db || !userId) {
+                console.log("Database not ready or User ID missing. Cannot load score.");
+                return;
+            }
+
+            const scoreRef = getBestScoreRef(userId);
+
+            // onSnapshot을 사용하여 실시간으로 최고 기록 업데이트
+            onSnapshot(scoreRef, (docSnap) => {
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    const bestScore = data.bestScore;
+                    if (bestScore !== undefined) {
+                        bestScoreDisplay.textContent = `${(bestScore / 1000).toFixed(3)}s`;
+                    } else {
+                        bestScoreDisplay.textContent = '--';
+                    }
+                } else {
+                    bestScoreDisplay.textContent = '--';
+                }
+            }, (error) => {
+                console.error("Error loading best score:", error);
+                bestScoreDisplay.textContent = '로드 오류';
+            });
+        }
+
+        async function saveBestScore(newScore) {
+            if (!db || !userId) {
+                console.log("Database not ready or User ID missing. Cannot save score.");
+                return;
+            }
+
+            const scoreRef = getBestScoreRef(userId);
+
+            try {
+                // 기존 최고 점수 확인
+                const docSnap = await getDoc(scoreRef);
+                let currentBestScore = Infinity;
+
+                if (docSnap.exists()) {
+                    currentBestScore = docSnap.data().bestScore || Infinity;
+                }
+
+                // 새로운 점수가 더 정확하다면 (오차가 작다면) 업데이트
+                if (newScore < currentBestScore) {
+                    await setDoc(scoreRef, { bestScore: newScore });
+                    console.log("New best score saved:", newScore);
+                }
+            } catch (error) {
+                console.error("Error saving score:", error);
+            }
+        }
+
+        // --- 방해요소 로직 ---
+        
+        function createDistractionElement() {
+            const el = document.createElement('div');
+            el.className = 'distraction';
+            
+            // 랜덤 사이즈 (20px ~ 45px로 확대)
+            const size = 20 + Math.random() * 25;
+            el.style.width = `${size}px`;
+            el.style.height = `${size}px`;
+            
+            // 랜덤 색상
+            el.style.backgroundColor = `rgba(${Math.floor(Math.random()*255)}, ${Math.floor(Math.random()*255)}, ${Math.floor(Math.random()*255)}, 0.85)`;
+            
+            // 랜덤 모양 (원 또는 사각형)
+            el.style.borderRadius = Math.random() > 0.5 ? '50%' : '5px';
+
+            // 랜덤 초기 위치 (화면 전체)
+            const posX = Math.random() * window.innerWidth;
+            const posY = Math.random() * window.innerHeight;
+            el.style.left = `${posX}px`;
+            el.style.top = `${posY}px`;
+
+            // 랜덤 애니메이션 시간 (3초 ~ 6초로 단축하여 빠르게 움직임)
+            const duration = 3 + Math.random() * 3; 
+            // 랜덤 애니메이션 딜레이 (애니메이션 시작점을 흩어지게 함)
+            const delay = Math.random() * -duration; 
+            
+            el.style.animationDuration = `${duration}s`;
+            el.style.animationDelay = `${delay}s`;
+            
+            return el;
+        }
+
+        function startDistractions() {
+            const initialDistractions = 20; // 초기 생성 개수 증가
+            const overlays = [distractionOverlay, foregroundDistractionOverlay];
+
+            // 초기 방해요소 생성
+            for(let i = 0; i < initialDistractions; i++) {
+                // 50/50 확률로 배경 또는 전경 오버레이에 추가
+                const targetOverlay = overlays[Math.floor(Math.random() * overlays.length)];
+                targetOverlay.appendChild(createDistractionElement());
+            }
+
+            // 지속적인 방해요소 생성 (최대 개수까지, 250ms로 속도 증가)
+            distractionInterval = setInterval(() => {
+                const currentTotal = distractionOverlay.children.length + foregroundDistractionOverlay.children.length;
+                if (currentTotal < MAX_DISTRACTIONS) {
+                    // 50/50 확률로 배경 또는 전경 오버레이에 추가
+                    const targetOverlay = overlays[Math.floor(Math.random() * overlays.length)];
+                    targetOverlay.appendChild(createDistractionElement());
+                }
+            }, 250); 
+        }
+        
+        function stopDistractions() {
+            clearInterval(distractionInterval);
+            distractionOverlay.innerHTML = ''; // 배경 오버레이 비우기
+            foregroundDistractionOverlay.innerHTML = ''; // 전경 오버레이 비우기
+            jumpscareOverlay.style.display = 'none'; // 점프 스케어 오버레이 숨김
+        }
+
+        /**
+         * 점프 스케어를 5초(타이머 사라진 후) ~ 10초(게임 종료) 사이의 랜덤 시점에 예약합니다.
+         */
+        function scheduleJumpScare() {
+            if (gameState !== 'running') return;
+            
+            const delayAfterFade = 500; // 최소 0.5초 대기 후 발생
+            const maxRandomDelay = 4500; // 남은 5초 중 최대 4.5초 이내
+            const randomDelay = delayAfterFade + Math.random() * maxRandomDelay;
+            
+            setTimeout(triggerJumpScare, randomDelay);
+        }
+
+        /**
+         * 점프 스케어 효과를 실제로 실행합니다.
+         */
+        function triggerJumpScare() {
+            if (gameState !== 'running') return; // 게임 실행 중이 아니면 무시
+
+            // 즉시 표시 및 불투명도 1로 설정
+            jumpscareOverlay.style.display = 'flex';
+            jumpscareOverlay.style.opacity = '1';
+
+            // 100ms 후에 사라지게 함
+            setTimeout(() => {
+                jumpscareOverlay.style.opacity = '0';
+                // 애니메이션이 끝난 후 (50ms) 완전히 숨김 처리
+                setTimeout(() => {
+                    jumpscareOverlay.style.display = 'none';
+                }, 50); 
+            }, 100); 
+        }
+
+        // --- 게임 로직 함수 ---
+
+        function updateLiveTimer() {
+            if (gameState === 'running' && startTime) {
+                const elapsed = performance.now() - startTime;
+                liveTimer.textContent = (elapsed / 1000).toFixed(3) + 's';
+            }
+        }
+
+        function startGame() {
+            if (gameState !== 'ready' && gameState === 'running') return;
+
+            gameState = 'running';
+            startTime = performance.now(); // 밀리초 단위로 정확한 시작 시간 기록
+            
+            // UI 업데이트
+            startButton.disabled = true;
+            stopButton.disabled = false;
+            stopButton.textContent = "멈춤!";
+            
+            // 모든 타이머 관련 UI 초기 숨김 및 정리
+            timerMask.classList.add('hidden');
+            resultDisplay.classList.add('hidden');
+            feedbackArea.innerHTML = ''; // 피드백 영역 초기화
+            stopDistractions(); // 혹시 남아있을 방해요소 정리
+            
+            // 라이브 타이머 초기화 및 보이기
+            liveTimer.classList.remove('hidden', 'fade-out');
+            liveTimer.style.opacity = '1'; // CSS transition을 위해 직접 opacity 설정
+            liveTimer.textContent = '0.000s';
+            
+            // 실시간 타이머 업데이트 시작
+            liveTimerUpdateInterval = setInterval(updateLiveTimer, 10); // 10ms마다 업데이트
+
+            // 5초에 걸쳐 즉시 페이드 아웃 시작 (0초부터)
+            liveTimer.classList.add('fade-out'); // CSS 애니메이션 적용 (transition: 5s)
+                
+            // 페이드 아웃 애니메이션이 끝난 후 (5초 후) 라이브 타이머 완전히 숨기기
+            setTimeout(() => {
+                clearInterval(liveTimerUpdateInterval); // 라이브 타이머 업데이트 중지
+                liveTimer.classList.add('hidden');
+                
+                // --- 5초 후 방해요소 시작 및 점프 스케어 예약 ---
+                startDistractions(); 
+                scheduleJumpScare(); // 점프 스케어 예약 호출
+                
+            }, fadeOutDuration); // 5000ms 후에 타이머 숨김 및 방해요소 시작
+        }
+
+        function stopGame() {
+            if (gameState !== 'running') return;
+            
+            clearInterval(liveTimerUpdateInterval); // 라이브 타이머 업데이트 인터벌 중지
+            stopDistractions(); // 방해요소 및 점프 스케어 중지 및 제거
+
+            const endTime = performance.now();
+            const elapsed = endTime - startTime; // 경과 시간 (밀리초)
+            gameState = 'stopped';
+
+            // 결과 계산 및 표시
+            const formattedElapsed = (elapsed / 1000).toFixed(3);
+            const deviation = Math.abs(elapsed - targetTime); // 목표 시간과의 오차 (밀리초)
+            const formattedDeviation = (deviation / 1000).toFixed(3);
+
+            // --- 케이크 상태 결정 로직 ---
+            let cakeEmoji = '';
+            let cakeMessage = '';
+            let deviationClass = 'text-gray-700';
+            
+            if (deviation <= 50) { // 0.05초 이내: 완벽
+                cakeEmoji = '👑🎂';
+                cakeMessage = `✨ 완벽해요! 마법의 ${formattedElapsed}s 기록! 당신은 최고의 파티시에입니다!`;
+                deviationClass = 'text-purple-600 font-extrabold';
+            } else if (deviation <= 100) { // 0.10초 이내: 잘 구워짐
+                cakeEmoji = '🎂';
+                cakeMessage = `👍 아주 잘 구워진 케이크! 오차 ${formattedDeviation}s.`;
+                deviationClass = 'text-yellow-600 font-bold';
+            } else if (deviation <= 500) { // 0.50초 이내: 보통
+                cakeEmoji = '🍰';
+                cakeMessage = `👏 맛있게 완성! 오차 ${formattedDeviation}s. 조금만 더 집중하면 완벽해요.`;
+                deviationClass = 'text-green-600';
+            } else if (deviation <= 1500) { // 1.50초 이내: 덜 익음
+                cakeEmoji = '🧇'; // 와플 이모지로 덜 익은 느낌 표현 (덜 익은 음식)
+                cakeMessage = `😥 살짝 덜 익었어요! 오차 ${formattedDeviation}s. 시간이 부족했어요.`;
+                deviationClass = 'text-blue-600';
+            } else { // 1.50초 초과: 탐
+                cakeEmoji = '🔥';
+                cakeMessage = `앗, 탄내가... 너무 오래 구웠어요! 오차 ${formattedDeviation}s.`;
+                deviationClass = 'text-red-600 font-bold';
+            }
+
+            // UI 업데이트
+            startButton.disabled = false;
+            stopButton.disabled = true;
+            startButton.textContent = "다시 시작";
+            
+            // 모든 타이머 관련 UI 숨기기
+            liveTimer.classList.add('hidden', 'fade-out');
+            timerMask.classList.add('hidden');
+            
+            // 결과 표시
+            resultDisplay.classList.remove('hidden');
+            resultDisplay.textContent = `${formattedElapsed}s`;
+            lastScoreDisplay.textContent = `${formattedDeviation}s`;
+            
+            // 피드백 메시지 생성 (케이크 이모티콘을 피드백 영역에 가장 크게 표시)
+            feedbackArea.innerHTML = `
+                <p class="text-8xl mb-4">${cakeEmoji}</p> 
+                <p class="text-xl font-semibold mb-2">당신의 기록: <span class="${deviationClass}">${formattedElapsed}s</span></p>
+                <p class="text-lg">목표 오차: <span class="${deviationClass}">${formattedDeviation}s</span></p>
+                <p class="mt-4 text-sm text-gray-500">${cakeMessage}</p>
+            `;
+            
+            // 최고 기록 저장 (오차가 작을수록 좋은 점수이므로, deviation을 저장)
+            saveBestScore(deviation);
+        }
+
+        // --- 이벤트 리스너 연결 ---
+        startButton.addEventListener('click', startGame);
+        stopButton.addEventListener('click', stopGame);
+        
+    </script>
+</body>
+</html>
